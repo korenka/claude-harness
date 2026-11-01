@@ -1,6 +1,6 @@
 # agent-dock
 
-An **Agents** side panel that lists every agent you can run, with controls to run, pause, reply, stop and open each one in its own tab. It also adds a context window bar with a **Compact** button above the prompt.
+An **Agents** side panel that lists every agent you can run, with controls to run, pause, reply, stop and open each one in its own tab.
 
 ![Agents panel with project, user and built-in agents](docs/agent-dock.png)
 
@@ -13,13 +13,6 @@ An **Agents** side panel that lists every agent you can run, with controls to ru
   - **‖** pauses a running agent. **↩ reply** sends it a follow-up.
   - **■** stops it. **⤢** opens its transcript in its own pane tab.
 - The row keeps the agent's last answer after its turn ends.
-
-![Context window bar with the Compact button](docs/agent-dock-context.png)
-
-## Context window bar
-
-- The bar above the prompt shows how full the context window is. It is green, then orange from 25% and red from 50%.
-- **Compact** compacts the conversation. In the desktop Code tab it runs `/compact` for you.
 
 ## How it works
 

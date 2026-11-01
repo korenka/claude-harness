@@ -1,6 +1,8 @@
 {
   "name": "claude-harness",
-  "owner": { "name": "Koren Kazoom" },
+  "owner": {
+    "name": "Koren Kazoom"
+  },
   "description": "Koren's personal Claude Code harness: mods and rules",
   "plugins": [
     {
@@ -16,7 +18,12 @@
     {
       "name": "agent-dock",
       "source": "./mods/agent-dock",
-      "description": "Agents side panel: every agent you can run, with run, pause, stop and open-in-tab controls, plus an Agents button and a context window bar with a Compact button above the prompt"
+      "description": "Agents side panel: every agent you can run, with run, pause, stop and open-in-tab controls, plus an Agents button above the prompt"
+    },
+    {
+      "name": "context",
+      "source": "./mods/context",
+      "description": "Context window bar above the prompt, green to orange to red as it fills, with a Compact button"
     },
     {
       "name": "rephrase",

@@ -1,0 +1,6 @@
+{
+  "name": "context",
+  "description": "Context window bar above the prompt, green to orange to red as it fills, with a Compact button",
+  "author": { "name": "Koren Kazoom" },
+  "types": "./types/index.d.ts"
+}
