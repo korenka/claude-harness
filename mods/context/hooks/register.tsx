@@ -1,5 +1,6 @@
 // context: a context window bar above the prompt. It shows how full the window
-// is (green, then orange from 25%, red from 50%) with a Compact button.
+// is (green, then orange from 25%, red from 50%) with a Compact button. It also
+// draws the other mods' band buttons in its row, so the band is one line.
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
@@ -10,7 +11,7 @@ const context = atom({ plugin: 'context', key: 'fill' } as const, null)
 type $ = EngineInterface
 
 const CONTEXT_POLL_MS = 5000
-const BAR_WIDTH = 16
+const BAR_WIDTH = 10
 const WARN_PERCENT = 25
 const CRITICAL_PERCENT = 50
 const FILL_COLORS = { ok: '#4EBA65', warn: '#F28C28', critical: '#E5484D' } as const
@@ -55,6 +56,43 @@ async function refreshContext($: $) {
   if (!isSame) await update($, context, () => fill)
 }
 
+/**
+ * The other mods' band buttons, drawn in this row so the band is one line.
+ * Each press runs that mod's slash command. Their own rows are hidden.
+ */
+type ToolbarButton = { label: string; command: string; args?: string }
+
+// Other mods' state, read (never written) for the labels they show.
+const agentRuns = atom({ plugin: 'agent-dock', key: 'runs' } as const, {})
+const rephraseBusy = atom({ plugin: 'rephrase', key: 'busy' } as const, false)
+const rephraseOriginal = atom({ plugin: 'rephrase', key: 'original' } as const, '')
+
+/** The toolbar's buttons, in the order the mods drew them. */
+async function toolbarButtons($: $, isWorking: boolean): Promise<ToolbarButton[]> {
+  const running = Object.values(await read($, agentRuns)).filter(r => r.status === 'running').length
+  const isRephrasing = await read($, rephraseBusy)
+  const canUndo = (await read($, rephraseOriginal)) !== ''
+  const buttons: (ToolbarButton | false)[] = [
+    !isWorking && { label: 'TLDR', command: 'tldr' },
+    !isWorking && { label: 'Diagram', command: 'diagram' },
+    { label: running > 0 ? `Agents · ${running}` : 'Agents', command: 'agents-panel' },
+    { label: isRephrasing ? 'Rephrasing…' : 'Rephrase', command: 'rephrase' },
+    canUndo && !isRephrasing && { label: 'Undo', command: 'rephrase', args: 'undo' },
+    { label: 'Blind Spots', command: 'blind-spots' },
+  ]
+
+  return buttons.filter((b): b is ToolbarButton => b !== false)
+}
+const TOOLBAR_PLUGINS = new Set(['tldr', 'diagram', 'agent-dock', 'rephrase', 'blind-spots'])
+
+async function runCommand($: $, command: string, args?: string) {
+  try {
+    await $.command.run({ command, args })
+  } catch (error) {
+    $.ui.toast(`Could not run /${command}: ${messageOf(error)}`)
+  }
+}
+
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
 async function compactNow($: $) {
@@ -97,32 +135,48 @@ export const register: Register = on => {
     return done
   })
 
-  // The context bar on the left, then what others draw and Compact on the right.
+  // The engine draws one band row per mod, stacked. To get one line, this row
+  // carries the other mods' buttons and the list hook hides their own rows.
+  on('ui.render', { component: 'AbovePromptList', plugin: '*' }, async ($, e, next) => {
+    const hasToolbar = !e.props.hasSurvey && e.props.rows.some(r => r.plugin === 'context')
+    if (!hasToolbar) return next(e)
+    const rows = e.props.rows.filter(r => !TOOLBAR_PLUGINS.has(r.plugin))
+
+    return next({ ...e, props: { ...e.props, rows } })
+  })
+
+  // The context bar and Compact on the left, then the toolbar buttons on the right.
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     const others = await next(e)
     if (e.props.hasSurvey) return others
-    const fill = (await read($, context)) ?? (await liveFill($).catch(() => null))
-    if (!fill) return others
     const { Box, Button, Text } = $.ui.resolve(e)
-    const color = fillColor(fill.percent)
-    const [filled, empty] = barParts(fill.percent, BAR_WIDTH)
-    // The desktop draws a solid track; the terminal draws block characters.
-    const bar =
-      e.surface === 'desktop' ? (
-        <Box width={BAR_WIDTH} height={1} backgroundColor="#8080802E" flexDirection="row">
-          <Box width={filled.length} height={1} backgroundColor={color} />
-        </Box>
-      ) : (
-        <Text>
-          <Text color={color}>{filled}</Text>
-          <Text color="inactive">{empty}</Text>
-        </Text>
-      )
-
-    return (
-      <Box flexDirection="row" alignItems="center" gap={1}>
+    // Only an engine that draws a row per mod names it. An older one draws
+    // every mod's buttons in one tree, so the toolbar would repeat them.
+    const isPerRow = 'plugin' in e && e.plugin === 'context'
+    const toolbar = isPerRow
+      ? (await toolbarButtons($, e.props.isWorking)).map(b => (
+          <Button key={`toolbar-${b.command}-${b.args ?? ''}`} label={b.label} onPress={() => runCommand($, b.command, b.args)} />
+        ))
+      : []
+    const fill = (await read($, context)) ?? (await liveFill($).catch(() => null))
+    let gauge = null
+    if (fill) {
+      const color = fillColor(fill.percent)
+      const [filled, empty] = barParts(fill.percent, BAR_WIDTH)
+      // The desktop draws a solid track; the terminal draws block characters.
+      const bar =
+        e.surface === 'desktop' ? (
+          <Box width={BAR_WIDTH} height={1} backgroundColor="#8080802E" flexDirection="row">
+            <Box width={filled.length} height={1} backgroundColor={color} />
+          </Box>
+        ) : (
+          <Text>
+            <Text color={color}>{filled}</Text>
+            <Text color="inactive">{empty}</Text>
+          </Text>
+        )
+      gauge = (
         <Box flexDirection="row" alignItems="center" flexShrink={0} gap={1}>
-          <Text color="inactive">context</Text>
           {bar}
           <Text color={color} bold>
             {fill.percent}%
@@ -130,11 +184,18 @@ export const register: Register = on => {
           <Text color="inactive">
             {shortTokens(fill.tokens)}/{shortTokens(fill.window)}
           </Text>
-        </Box>
-        <Box flexGrow={1} />
-        <Box flexDirection="row" alignItems="center" flexShrink={0} gap={1}>
-          {others}
           {!e.props.isWorking && <Button key="compact" label="Compact" onPress={() => compactNow($)} />}
+        </Box>
+      )
+    }
+    if (!gauge && toolbar.length === 0) return others
+
+    return (
+      <Box flexDirection="row" alignItems="center" gap={1}>
+        {gauge}
+        <Box flexDirection="row" alignItems="center" justifyContent="flex-end" flexGrow={1} flexShrink={1} flexWrap="wrap" gap={1}>
+          {others}
+          {toolbar}
         </Box>
       </Box>
     )

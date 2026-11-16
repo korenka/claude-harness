@@ -2,6 +2,8 @@
 // prompt box to a small model, which rewrites it so an LLM reads the ask
 // clearly (main point first, then steps, bullets or numbering where they
 // help), and puts the rewrite back in the box. Undo restores the draft.
+// /rephrase runs the same rewrite, and /rephrase undo the same Undo, so the
+// context mod's one-line toolbar can draw these buttons too.
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
@@ -86,6 +88,19 @@ async function undo($: $) {
 }
 
 export const register: Register = on => {
+  on('session.start', async ($, e, next) => {
+    await $.command.register({ name: 'rephrase', description: 'Rewrite the draft in the prompt box so the ask is clear', argumentHint: '[undo]' })
+
+    return next(e)
+  })
+
+  on('command.run', { command: 'rephrase' }, async ($, e) => {
+    if (e.args.trim() === 'undo') await undo($)
+    else await rephrase($)
+
+    return {}
+  })
+
   // A sent prompt leaves nothing to undo.
   on('prompt.submit', async ($, e, next) => {
     if (e.origin.kind === 'composer') await update($, original, () => '')
