@@ -18,4 +18,5 @@
 
 ## Documentation
 
-- Add a concise purpose description at the top of every module created or modified.
+- The repo's own comment and docstring conventions come first. Follow its existing style, and don't add a module docstring where its modules have none.
+- Only when the repo has no such conventions, add a short purpose description at the top of a new module. Don't add one to a module you only modify.
